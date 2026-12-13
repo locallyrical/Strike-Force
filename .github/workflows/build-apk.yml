@@ -1,0 +1,39 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Android export
+        run: |
+          export HOME=/root
+          mkdir -p "$HOME/.config/godot" build
+          keytool -genkey -v -keystore "$HOME/debug.keystore" -storepass android -alias androiddebugkey \
+            -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          SDK="${ANDROID_HOME:-/usr/lib/android-sdk}"
+          JDK="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOT
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$SDK"
+          export/android/java_sdk_path = "$JDK"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOT
+      - name: Export APK
+        run: |
+          export HOME=/root
+          godot --headless --path . --import || true
+          godot --headless --path . --export-debug "Android" build/StrikeForce.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StrikeForce-apk
+          path: build/StrikeForce.apk
